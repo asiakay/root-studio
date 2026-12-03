@@ -17,6 +17,7 @@ export async function onRequestPost(context) {
     return json({ error: 'Invalid request body.' }, 400);
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Invalid request body.' }, 400);
   const { name, email, message, contact_type, website } = body;
 
   // Honeypot — bots fill this in; real users never see it
@@ -25,6 +26,8 @@ export async function onRequestPost(context) {
   }
 
   // Validation
+  if ([name, email, message].some(v => typeof v !== 'string')) return json({ error: 'Invalid contact fields.' }, 400);
+  if (name.length > 200 || email.length > 254 || message.length > 10000) return json({ error: 'Contact fields exceed allowed length.' }, 400);
   if (!name?.trim())
     return json({ error: 'Name is required.' }, 400);
   if (!email?.trim() || !EMAIL_RE.test(email.trim()))
@@ -41,10 +44,10 @@ export async function onRequestPost(context) {
   // D1 insert
   try {
     await env.DB.prepare(
-      `INSERT INTO contact_submissions (name, email, contact_type, message)
-       VALUES (?, ?, ?, ?)`
+      `INSERT INTO contact_submissions (name, email, project_type, contact_type, message)
+       VALUES (?, ?, ?, ?, ?)`
     )
-      .bind(cleanName, cleanEmail, contact_type, cleanMessage)
+      .bind(cleanName, cleanEmail, contact_type, contact_type, cleanMessage)
       .run();
   } catch (err) {
     console.error('D1 insert failed:', err);
@@ -53,8 +56,8 @@ export async function onRequestPost(context) {
 
   // Route email to the right inbox based on contact_type
   const toAddress = contact_type === 'consulting'
-    ? 'sprints@rootstudiodeployed.com'
-    : 'hello@rootstudiosystems.com';
+    ? 'sprints@asiagrady.com'
+    : 'research@asiagrady.com';
 
   const resendKey = env.RESEND_API_KEY;
 
@@ -67,7 +70,7 @@ export async function onRequestPost(context) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: 'Root Studio Systems <onboarding@resend.dev>',
+          from: 'Root Studio Systems <notifications@asiagrady.com>',
           to: [toAddress],
           reply_to: cleanEmail,
           subject: `New ${contact_type} inquiry from ${cleanName}`,
@@ -84,11 +87,13 @@ export async function onRequestPost(context) {
       });
 
       if (!res.ok) {
-        console.error('Resend error:', res.status, await res.text());
+        console.error('Resend notification rejected:', res.status);
       }
     } catch (err) {
       console.error('Email notification failed (submission saved):', err);
     }
+  } else {
+    console.error('Notification skipped: RESEND_API_KEY missing (submission saved).');
   }
 
   return json({ ok: true });
