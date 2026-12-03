@@ -36,8 +36,8 @@ document.querySelectorAll('form[data-contact]').forEach(form => {
 
       if (payload.ok) {
         form.reset()
-        setStatus('Message sent — we\'ll be in touch.')
-        if (btn) btn.textContent = originalBtnText
+        setStatus('Message received — we\'ll be in touch.')
+        if (btn) { btn.disabled = false; btn.textContent = originalBtnText }
       } else {
         setStatus(payload.error || 'Something went wrong. Please try again.', true)
         if (btn) { btn.disabled = false; btn.textContent = originalBtnText }
